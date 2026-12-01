@@ -1,0 +1,23 @@
+@Backend_HostAddress = http://localhost:5000
+
+GET {{Backend_HostAddress}}/api/resources
+Accept: application/json
+
+###
+
+GET {{Backend_HostAddress}}/api/reservations?resourceId=1
+Accept: application/json
+
+###
+
+POST {{Backend_HostAddress}}/api/reservations
+Content-Type: application/json
+
+{
+  "resourceId": 1,
+  "employeeName": "Jordan Smith",
+  "startTime": "2027-12-03T11:00:00-07:00",
+  "endTime": "2027-12-03T12:00:00-07:00"
+}
+
+###
