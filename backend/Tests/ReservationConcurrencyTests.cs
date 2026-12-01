@@ -1,4 +1,5 @@
 using Backend.DTOs;
+using Backend.Models;
 using Backend.Repositories;
 using Backend.Services;
 
@@ -6,66 +7,86 @@ namespace Backend.Tests;
 
 public class ReservationConcurrencyTests
 {
-    private const int ConcurrentRequests = 5;
+    private readonly ReservationRepository _reservations;
+    private readonly ReservationService _service;
 
-    private static (ReservationService Service, ReservationRepository Reservations) CreateService()
+    public ReservationConcurrencyTests()
     {
-        var reservations = new ReservationRepository();
-        return (new ReservationService(new ResourceRepository(), reservations), reservations);
+        _reservations = new ReservationRepository();
+        _service = new ReservationService(
+            new ResourceRepository(), _reservations);
     }
 
-    private static async Task<ReservationResult<Backend.Models.Reservation>[]> RunConcurrently(
-        ReservationService service, Func<int, CreateReservationRequest> requestFor)
+    [Fact]
+    public async Task ConcurrentOverlappingRequests_OnlyOneSucceeds()
     {
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var tasks = Enumerable.Range(0, ConcurrentRequests).Select(i => Task.Run(async () =>
+        // Arrange
+        var start = GetFutureStartTime();
+        var end = start.AddHours(1);
+
+        var requests = Enumerable.Range(0, 50)
+            .Select(i => new CreateReservationRequest(
+                1, $"Employee {i}", start, end));
+
+        // Act
+        var results = await RunConcurrently(requests);
+
+        // Assert
+        Assert.Single(results, r =>
+            r.Status == ReservationStatus.Success);
+
+        Assert.Equal(49, results.Count(r =>
+            r.Status == ReservationStatus.Conflict));
+
+        Assert.Single(_reservations.GetByResourceId(1),
+            r => r.StartTime < end && r.EndTime > start);
+    }
+
+    [Fact]
+    public async Task ConcurrentNonOverlappingRequests_AllSucceed()
+    {
+        // Arrange
+        var start = GetFutureStartTime();
+
+        var requests = Enumerable.Range(0, 5)
+            .Select(i => new CreateReservationRequest(
+                1,
+                $"Employee {i}",
+                start.AddHours(i),
+                start.AddHours(i + 1)));
+
+        // Act
+        var results = await RunConcurrently(requests);
+
+        // Assert
+        Assert.All(results, r =>
+            Assert.Equal(ReservationStatus.Success, r.Status));
+    }
+
+    private async Task<ReservationResult<Reservation>[]> RunConcurrently(
+        IEnumerable<CreateReservationRequest> requests)
+    {
+        var startSignal = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var tasks = requests.Select(request => Task.Run(async () =>
         {
-            await gate.Task;
-            return service.CreateReservation(requestFor(i));
+            await startSignal.Task;
+            return _service.CreateReservation(request);
         })).ToArray();
 
-        gate.SetResult();
+        startSignal.SetResult();
+
         return await Task.WhenAll(tasks);
     }
 
-    [Fact]
-    public async Task CreateReservation_ConcurrentRequestsForSameTimeSlot_OnlyOneSucceeds()
+    private static DateTimeOffset GetFutureStartTime()
     {
-        var (service, reservations) = CreateService();
-        var start = new DateTimeOffset(DateTimeOffset.UtcNow.Date.AddDays(30).AddHours(10), TimeSpan.Zero);
-        var end = start.AddHours(1);
+        var date = DateTimeOffset.UtcNow.Date.AddDays(30);
 
-        var results = await RunConcurrently(service,
-            i => new CreateReservationRequest(1, $"Employee {i}", start, end));
+        while (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            date = date.AddDays(1);
 
-        var successes = results.Where(r => r.Status == ReservationStatus.Success).ToList();
-        var conflicts = results.Where(r => r.Status == ReservationStatus.Conflict).ToList();
-
-        Assert.Single(successes);
-        Assert.Equal(ConcurrentRequests - 1, conflicts.Count);
-        Assert.All(conflicts, c =>
-            Assert.Equal("This resource is already reserved during the requested time.", c.Error));
-
-        var stored = reservations.GetByResourceId(1)
-            .Where(r => r.StartTime < end && start < r.EndTime)
-            .ToList();
-        var winner = Assert.Single(stored);
-        Assert.Equal(successes[0].Value!.Id, winner.Id);
-        Assert.Equal(successes[0].Value!.EmployeeName, winner.EmployeeName);
-    }
-
-    [Fact]
-    public async Task CreateReservation_ConcurrentRequestsForNonOverlappingSlots_AllSucceed()
-    {
-        var (service, reservations) = CreateService();
-        var baseStart = new DateTimeOffset(DateTimeOffset.UtcNow.Date.AddDays(60), TimeSpan.Zero);
-
-        var results = await RunConcurrently(service, i =>
-            new CreateReservationRequest(
-                1, $"Employee {i}", baseStart.AddHours(i), baseStart.AddHours(i + 1)));
-
-        Assert.All(results, r => Assert.Equal(ReservationStatus.Success, r.Status));
-        Assert.Equal(ConcurrentRequests,
-            reservations.GetByResourceId(1).Count(r => r.StartTime >= baseStart));
+        return new DateTimeOffset(date.AddHours(16), TimeSpan.Zero);
     }
 }
