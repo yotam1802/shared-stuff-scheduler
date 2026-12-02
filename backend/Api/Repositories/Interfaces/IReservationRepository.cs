@@ -4,9 +4,9 @@ namespace Backend.Repositories.Interfaces;
 
 public interface IReservationRepository
 {
-    IReadOnlyList<Reservation> GetByResourceId(int resourceId);
+    public IReadOnlyList<Reservation> GetByResourceId(int resourceId);
 
-    // Atomically checks for overlaps and inserts the reservation.
-    // Returns false if a reservation for the same resource overlaps.
-    bool TryAdd(Reservation reservation);
+    /// Atomically checks for overlapping reservations, assigns a unique ID,
+    /// and stores the reservation. Returns null if a conflict exists.
+    public Reservation? TryAdd(Reservation reservation);
 }

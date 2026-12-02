@@ -1,5 +1,5 @@
 export type ResourceId = number
-export type ReservationId = string
+export type ReservationId = number
 
 export interface Resource {
   id: ResourceId

@@ -1,4 +1,4 @@
-using Backend.DTOs;
+using Backend.Requests;
 using Backend.Models;
 using Backend.Repositories;
 using Backend.Services;

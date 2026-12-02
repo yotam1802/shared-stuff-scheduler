@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Backend.DTOs;
+using Backend.Requests;
 using Backend.Models;
 using Backend.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -18,8 +18,9 @@ public class ReservationsController(ReservationService service) : ControllerBase
     {
         var result = service.GetReservations(resourceId);
 
-        if (result.Status == ReservationStatus.Success)
+        if (result.Status == ReservationStatus.Success) {
             return Ok(result.Value);
+        }
 
         return Problem(statusCode: ToStatusCode(result.Status), detail: result.Error);
     }
@@ -33,8 +34,9 @@ public class ReservationsController(ReservationService service) : ControllerBase
     {
         var result = service.CreateReservation(request);
 
-        if (result.Status == ReservationStatus.Success)
-            return Created($"/api/reservations/{result.Value!.Id}", result.Value);
+        if (result.Status == ReservationStatus.Success) {
+            return StatusCode(StatusCodes.Status201Created, result.Value);
+        }
 
         return Problem(statusCode: ToStatusCode(result.Status), detail: result.Error);
     }

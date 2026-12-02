@@ -7,8 +7,7 @@ namespace Backend.Repositories;
 public class ResourceRepository : IResourceRepository
 {
     // Create sample data using MockData
-    private readonly List<Resource> _resources =
-        MockData.CreateResources();
+    private readonly List<Resource> _resources = MockData.CreateResources();
 
     public IReadOnlyList<Resource> GetAll() => _resources.AsReadOnly();
 

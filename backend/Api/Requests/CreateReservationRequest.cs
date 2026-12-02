@@ -1,4 +1,4 @@
-namespace Backend.DTOs;
+namespace Backend.Requests;
 
 public record CreateReservationRequest(
     int ResourceId,

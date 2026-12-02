@@ -9,32 +9,55 @@ public class ReservationRepository : IReservationRepository
     private readonly List<Reservation> _reservations = MockData.CreateReservations();
 
     private readonly object _lock = new();
+    private int _nextId;
+
+    public ReservationRepository()
+    {
+        // Start generating IDs after the highest existing reservation ID.
+        // This is needed because we don't have a database to automatically generate IDs.
+        if (_reservations.Count == 0)
+        {
+            _nextId = 1;
+        }
+        else
+        {
+            _nextId = _reservations.Max(reservation => reservation.Id) + 1;
+        }
+    }
 
     public IReadOnlyList<Reservation> GetByResourceId(int resourceId)
     {
         lock (_lock)
         {
             return _reservations
-                .Where(r => r.ResourceId == resourceId)
-                .OrderBy(r => r.StartTime)
+                .Where(reservation => reservation.ResourceId == resourceId)
+                .OrderBy(reservation => reservation.StartTime)
                 .ToList();
         }
     }
 
-    public bool TryAdd(Reservation reservation)
+    public Reservation? TryAdd(Reservation reservation)
     {
         lock (_lock)
         {
+            // Check for overlapping reservations for the same resource.
             bool hasConflict = _reservations.Any(existing =>
                 existing.ResourceId == reservation.ResourceId &&
                 existing.StartTime < reservation.EndTime &&
                 reservation.StartTime < existing.EndTime);
 
             if (hasConflict)
-                return false;
+            {
+                return null;
+            }
 
-            _reservations.Add(reservation);
-            return true;
+            // Assign a unique ID and store the reservation.
+            var createdReservation = reservation with { Id = _nextId };
+            _nextId++;
+
+            _reservations.Add(createdReservation);
+
+            return createdReservation;
         }
     }
 }

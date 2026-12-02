@@ -18,11 +18,13 @@ public static class MockData
         int daysSinceMonday = ((int)today.DayOfWeek + 6) % 7;
         var monday = today.AddDays(-daysSinceMonday);
 
+        int nextId = 1;
+
         Reservation Make(int resourceId, string employee, int dayOffset, int startHour, int endHour)
         {
             var date = monday.AddDays(dayOffset);
             return new Reservation(
-                Guid.NewGuid(),
+                nextId++,
                 resourceId,
                 employee,
                 ToCalgary(date, startHour, tz),

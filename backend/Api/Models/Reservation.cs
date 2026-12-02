@@ -1,7 +1,7 @@
 namespace Backend.Models;
 
 public record Reservation(
-    Guid Id,
+    int Id,
     int ResourceId,
     string EmployeeName,
     DateTimeOffset StartTime,
