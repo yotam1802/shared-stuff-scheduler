@@ -1,8 +1,8 @@
 namespace Backend.Requests;
 
 public record CreateReservationRequest(
-    int ResourceId,
-    string? EmployeeName,
+    int AssetId,
+    int EmployeeId,
     DateTimeOffset? StartTime,
     DateTimeOffset? EndTime
 );

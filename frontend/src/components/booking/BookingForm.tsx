@@ -1,9 +1,9 @@
-import { useState } from 'react'
 import { AlertCircle, ChevronDown, Loader2 } from 'lucide-react'
 import { useBookingForm } from '../../hooks/useBookingForm'
 import type {
+  Asset,
   BookingDraft,
-  CreateReservationRequest,
+  BookingRequest,
   Reservation,
   Resource,
 } from '../../types/booking'
@@ -14,6 +14,7 @@ import {
   formatDuration,
 } from '../../utils/calendarTime'
 import {
+  dateTimeToMs,
   formatClock,
   formatLongDate,
   formatTimeRange,
@@ -21,7 +22,10 @@ import {
   minutesToTime,
   timeToMinutes,
 } from '../../utils/dates'
+import { findConflict } from '../../utils/reservations'
+import { Avatar } from '../Avatar'
 import { DatePicker } from '../DatePicker'
+import { AssetPicker } from './AssetPicker'
 import { ResourceSummary } from './ResourceSummary'
 
 const START_OPTIONS: string[] = []
@@ -39,20 +43,24 @@ for (
 
 interface Props {
   initialDraft: BookingDraft
+  employeeName: string // The selected mock employee the booking is made for
   resources: Resource[]
+  assets: Asset[]
   reservations: Reservation[]
   availabilityReady: boolean
   now: number
   availabilityError: string | null
   isSubmitting: boolean
-  onSubmit: (request: CreateReservationRequest) => Promise<void>
+  onSubmit: (request: BookingRequest) => Promise<void>
   onRetryAvailability: () => void
   onCancel: () => void
 }
 
 export function BookingForm({
   initialDraft,
+  employeeName,
   resources,
+  assets,
   reservations,
   availabilityReady,
   now,
@@ -72,21 +80,20 @@ export function BookingForm({
     handleSubmit,
   } = useBookingForm({
     initialDraft,
-    resources,
+    assets,
     reservations,
     availabilityReady,
     now,
     onSubmit,
   })
 
-  const [isNameTouched, setIsNameTouched] = useState(false)
-
+  const selectedAsset = assets.find((asset) => asset.id === draft.assetId)
   const selectedResource = resources.find(
-    (resource) => resource.id === draft.resourceId,
+    (resource) => resource.id === selectedAsset?.resourceId,
   )
-
-  // Only display the name validation error after the user leaves the field.
-  const nameError = isNameTouched ? fieldErrors.employeeName : undefined
+  const categoryAssets = assets.filter(
+    (asset) => asset.resourceId === selectedAsset?.resourceId,
+  )
 
   const scheduleError =
     fieldErrors.date ??
@@ -135,6 +142,19 @@ export function BookingForm({
       ? timeToMinutes(draft.endTime) - timeToMinutes(draft.startTime)
       : 0
 
+  // Assets already reserved for the chosen time, shown in the asset picker.
+  const bookedIds = new Set<number>()
+  if (isValidDate(draft.date) && draft.startTime && draft.endTime) {
+    const startMs = dateTimeToMs(draft.date, draft.startTime)
+    const endMs = dateTimeToMs(draft.date, draft.endTime)
+
+    for (const asset of categoryAssets) {
+      if (endMs > startMs && findConflict(reservations, asset.id, startMs, endMs)) {
+        bookedIds.add(asset.id)
+      }
+    }
+  }
+
   return (
     <form className="drawer-body" onSubmit={handleSubmit} noValidate>
       <ResourceSummary resourceName={selectedResource?.name ?? 'Resource'}>
@@ -152,6 +172,14 @@ export function BookingForm({
           <ChevronDown size={14} aria-hidden />
         </DatePicker>
       </ResourceSummary>
+
+      <AssetPicker
+        assets={categoryAssets}
+        resourceName={selectedResource?.name ?? ''}
+        selectedId={draft.assetId}
+        bookedIds={bookedIds}
+        onChange={(id) => updateField('assetId', id)}
+      />
 
       <div className="rows">
         <div className="row">
@@ -207,6 +235,14 @@ export function BookingForm({
         </div>
 
         <div className="row">
+          <span>Booking as</span>
+          <span className="row-value employee-value">
+            <Avatar name={employeeName} />
+            {employeeName}
+          </span>
+        </div>
+
+        <div className="row">
           <span>Duration</span>
           <span className="row-value">
             {durationMinutes > 0 ? formatDuration(durationMinutes) : '—'}
@@ -243,29 +279,6 @@ export function BookingForm({
           </button>
         )}
       </p>
-
-      <div className="field">
-        <label htmlFor="bk-name">Who’s booking?</label>
-
-        <input
-          id="bk-name"
-          data-autofocus
-          type="text"
-          autoComplete="name"
-          placeholder="Enter your name"
-          value={draft.employeeName}
-          aria-invalid={Boolean(nameError)}
-          aria-describedby={nameError ? 'bk-name-error' : undefined}
-          onChange={(event) => updateField('employeeName', event.target.value)}
-          onBlur={() => setIsNameTouched(true)}
-        />
-
-        {nameError && (
-          <p id="bk-name-error" className="field-error">
-            {nameError}
-          </p>
-        )}
-      </div>
 
       {submitError && (
         <p className="form-error" role="alert">

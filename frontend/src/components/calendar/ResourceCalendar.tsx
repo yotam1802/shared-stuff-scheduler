@@ -1,10 +1,15 @@
 import { Plus } from 'lucide-react'
-import type { Reservation, Resource, ResourceId } from '../../types/booking'
+import type { Asset, AssetId, BookingSlot, Reservation, Resource, ResourceId } from '../../types/booking'
+import { AssetFilter } from '../AssetFilter'
 import { ResourceSelector } from '../ResourceSelector'
 import { WeeklyCalendar } from './WeeklyCalendar'
 
 interface ResourcesState {
   items: Resource[]
+  allAssets: Asset[]
+  assets: Asset[] // Assets of the selected resource
+  visibleAssets: Asset[]
+  toggleAsset: (id: AssetId) => void
   selectedResource: Resource | undefined
   selectedResourceId: ResourceId | null
   selectResource: (id: ResourceId) => void
@@ -23,10 +28,12 @@ interface ReservationsState {
 interface Props {
   resources: ResourcesState
   reservations: ReservationsState
-  visibleReservations: Reservation[] // Already filtered to the selected resource and week.
+  visibleReservations: Reservation[] // Already filtered to the visible assets and week.
   days: string[]
   now: number
   onNewBooking: () => void
+  onSelectSlot: (slot: BookingSlot) => void
+  onSelectReservation: (reservation: Reservation) => void
 }
 
 export function ResourceCalendar({
@@ -36,6 +43,8 @@ export function ResourceCalendar({
   days,
   now,
   onNewBooking,
+  onSelectSlot,
+  onSelectReservation,
 }: Props) {
   if (resources.isLoading) {
     return <p className="state-message">Loading resources…</p>
@@ -78,6 +87,13 @@ export function ResourceCalendar({
         </button>
       </div>
 
+      <AssetFilter
+        assets={resources.assets}
+        resourceName={resources.selectedResource?.name ?? ''}
+        visibleIds={resources.visibleAssets.map((asset) => asset.id)}
+        onToggle={resources.toggleAsset}
+      />
+
       {reservations.error && (
         <RetryableError
           message={`Couldn’t load reservations: ${reservations.error}`}
@@ -93,8 +109,11 @@ export function ResourceCalendar({
         <WeeklyCalendar
           resourceName={resources.selectedResource?.name ?? ''}
           days={days}
+          assets={resources.allAssets}
           reservations={visibleReservations}
           now={now}
+          onSelectSlot={onSelectSlot}
+          onSelectReservation={onSelectReservation}
         />
       )}
     </>

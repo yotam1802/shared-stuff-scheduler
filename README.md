@@ -24,8 +24,8 @@ From the root directory:
 dotnet run --project backend/Api
 ```
 
-- The API runs at `http://localhost:5000`.
-- Swagger UI is available at `http://localhost:5000/swagger`.
+- The API runs at `http://localhost:5080`.
+- Swagger UI is available at `http://localhost:5080/swagger`.
 - The app starts with sample resources and reservations for the current and next week. All data resets when the backend restarts.
 
 ### Frontend
@@ -52,7 +52,7 @@ The tests try concurrent booking requests to verify that double bookings cannot 
 
 To keep the proof of concept focused on the core booking experience, I made the following assumptions:
 
-- Each resource represents a single bookable asset (e.g., one company vehicle).
+- Each resource is a category (e.g., Company Vehicle) containing individually bookable assets, each with a model, unique asset tag, image and colour.
 - Resource types are predefined and cannot be added, modified, or removed through the application.
 - The company operates from a single location, and all reservations are scheduled in Mountain Time (America/Edmonton).
 - Reservations are restricted to company operating hours (Monday–Friday, 8:00 AM–5:00 PM).
@@ -62,7 +62,7 @@ To keep the proof of concept focused on the core booking experience, I made the 
 
 ## One Technical Decision I Like
 
-I chose to use a lock in the backend to prevent double bookings when multiple employees reserve the same resource simultaneously. Without it, two requests could check availability at the same time, both find the resource free, and create overlapping reservations.
+I chose to use a lock in the backend to prevent double bookings when multiple employees reserve the same asset simultaneously. Without it, two requests could check availability at the same time, both find the resource free, and create overlapping reservations.
 
 In [`ReservationRepository.TryAdd`](backend/Api/Repositories/ReservationRepository.cs), the overlap check and the insert happen inside the same `lock`, so only one request can perform them at a time. The next request checks availability against the updated reservations before anything is booked.
 
@@ -74,8 +74,6 @@ I like this approach because it makes the backend the source of truth for reserv
 
 - Integrate a SQL database to persist reservations and use serializable transactions to prevent concurrent double bookings.
 - Integrate Microsoft Entra ID for single sign-on (SSO) and add authorization so employees can only modify or cancel their own reservations.
-- Extend the resource model to support multiple bookable assets of the same type, such as several company vehicles.
-- Improve the booking experience by letting employees select and reserve time slots directly within the calendar.
 - Support multiple company locations and time zones.
 
 ## AI Usage
@@ -85,7 +83,6 @@ I used ChatGPT to generate UI mockups and explore calendar layouts. I then wrote
 I reviewed and refactored the generated code to improve readability and reduce unnecessary complexity. For example:
 
 - I changed the repository registrations from scoped to singleton so in-memory data persists across requests.
-- I removed the drag-to-select feature to fit the assessment's time constraints.
 - I chose React hooks over a global state management library to avoid unnecessary complexity for a single-page application.
 
 ### Initial UI Mockup

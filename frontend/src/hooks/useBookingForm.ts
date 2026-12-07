@@ -1,30 +1,30 @@
 import { useState, type SubmitEvent } from 'react'
 import { ApiError, CONFLICT_MESSAGE } from '../services/bookingApi'
 import type {
+  Asset,
   BookingDraft,
-  CreateReservationRequest,
+  BookingRequest,
   Reservation,
-  Resource,
 } from '../types/booking'
 import { validateDraft } from '../utils/reservations'
 
 interface Options {
   initialDraft: BookingDraft
-  resources: Resource[]
+  assets: Asset[]
   reservations: Reservation[]
   availabilityReady: boolean
   now: number
-  onSubmit: (request: CreateReservationRequest) => Promise<void>
+  onSubmit: (request: BookingRequest) => Promise<void>
 }
 
-export function useBookingForm({ initialDraft, resources, reservations, availabilityReady, now, onSubmit }: Options) {
+export function useBookingForm({ initialDraft, assets, reservations, availabilityReady, now, onSubmit }: Options) {
   const [draft, setDraft] = useState(initialDraft)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const validation = validateDraft(
     draft,
     reservations,
-    resources.map((r) => r.id),
+    assets.map((a) => a.id),
     now,
   )
   const isValid = availabilityReady && validation.request !== undefined

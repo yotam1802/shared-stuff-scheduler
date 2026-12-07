@@ -5,6 +5,8 @@ public enum ReservationStatus
     Success,
     InvalidRequest,
     ResourceNotFound,
+    Forbidden,
+    NotCancellable,
     Conflict
 }
 

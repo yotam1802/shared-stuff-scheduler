@@ -14,6 +14,8 @@ builder.Services.AddSwaggerGen(options =>
 
 // Repositories are singletons in this case as we would like to maintain in-memory data across requests
 builder.Services.AddSingleton<IResourceRepository, ResourceRepository>();
+builder.Services.AddSingleton<IAssetRepository, AssetRepository>();
+builder.Services.AddSingleton<IEmployeeRepository, EmployeeRepository>();
 builder.Services.AddSingleton<IReservationRepository, ReservationRepository>();
 
 builder.Services.AddScoped<ReservationService>();
@@ -23,7 +25,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy("Frontend", policy =>
     {
         policy.WithOrigins("http://localhost:5173")
-              .AllowAnyHeader()
+              .AllowAnyHeader() // Includes the simulated X-Employee-Id header.
               .AllowAnyMethod();
     });
 });
@@ -37,6 +39,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "Shared Stuff Scheduler API v1"));
 }
 
+app.UseStaticFiles();
 app.UseCors("Frontend");
 app.MapControllers();
 

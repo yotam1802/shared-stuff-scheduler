@@ -465,8 +465,14 @@ h1 {
 
 .reservation-card {
   position: absolute;
-  left: 4px;
-  right: 4px;
+  /* Overlapping reservations split the column width into side-by-side lanes. */
+  --asset-color: var(--accent);
+  --lane: 0;
+  --lanes: 1;
+  --span: 1;
+  container-type: inline-size;
+  left: calc(4px + (100% - 8px) * var(--lane) / var(--lanes));
+  width: calc((100% - 8px) * var(--span) / var(--lanes) - 2px);
   z-index: 2;
   margin-top: 1px;
   display: flex;
@@ -476,13 +482,23 @@ h1 {
   gap: 2px;
   padding: 6px 10px;
   overflow: hidden;
-  background: var(--booking-bg);
+  background: color-mix(in srgb, var(--asset-color) 14%, white);
   color: var(--booking-text);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--asset-color);
   border-radius: 3px 6px 6px 3px;
   font-size: 0.82rem;
   line-height: 1.25;
-  cursor: default;
+  cursor: pointer;
+}
+
+.reservation-card:focus-visible {
+  outline-offset: -2px;
+}
+
+.reservation-card.medium {
+  justify-content: center;
+  gap: 0;
+  padding-block: 2px;
 }
 
 .reservation-card.compact {
@@ -509,7 +525,266 @@ h1 {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 0.72rem;
-  color: #55507a;
+  color: var(--muted);
+}
+
+.reservation-asset {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* Narrow cards: shorten names and times, then drop the model name and times. */
+.v-short {
+  display: none;
+}
+
+@container (max-width: 150px) {
+  .v-full {
+    display: none;
+  }
+
+  .v-short {
+    display: inline;
+  }
+
+  .asset-model-name {
+    display: none;
+  }
+}
+
+@container (max-width: 80px) {
+  .reservation-card .reservation-name {
+    font-size: 0.78rem;
+  }
+
+  .reservation-card.compact .time-part,
+  .reservation-card.medium .time-part {
+    display: none;
+  }
+
+  .reservation-card.compact .asset-tag-inline,
+  .reservation-card.medium .asset-tag-inline {
+    margin-right: 0;
+  }
+}
+
+.reservation-tooltip {
+  position: fixed;
+  z-index: 1000;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--asset-color);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.tooltip-title {
+  font-weight: 700;
+}
+
+.tooltip-asset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  font-weight: 500;
+}
+
+.tooltip-detail {
+  color: var(--muted);
+}
+
+/* Drag-to-select */
+.day-column {
+  user-select: none;
+  cursor: crosshair;
+}
+
+.drag-selection {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 3;
+  padding: 4px 8px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Asset filter and picker */
+.asset-filter {
+  position: relative;
+  display: inline-block;
+  margin-bottom: calc(var(--space) * 2);
+}
+
+.asset-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.asset-filter-trigger:hover {
+  background: var(--hover);
+}
+
+.asset-filter-trigger svg {
+  color: var(--subtle);
+}
+
+.asset-filter-label {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.asset-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  min-width: 280px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+.asset-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.asset-option:hover,
+.asset-option[aria-checked='true'] {
+  background: var(--hover);
+}
+
+.asset-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--subtle);
+  border-radius: 4px;
+  color: #fff;
+}
+
+.asset-check.checked {
+  background: var(--asset-color);
+  border-color: var(--asset-color);
+}
+
+.asset-image {
+  flex: none;
+  object-fit: contain;
+}
+
+.asset-image-fallback {
+  background: var(--hover);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.asset-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.asset-model {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.asset-tag {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.asset-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--asset-color);
+}
+
+.asset-picker {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.asset-picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.asset-picker-trigger:hover {
+  background: var(--hover);
+}
+
+.asset-picker-trigger > svg {
+  color: var(--subtle);
+}
+
+.asset-picker-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.asset-status {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.asset-status.booked {
+  color: var(--danger);
 }
 
 /* Modal */
@@ -844,4 +1119,152 @@ h1 {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* Employee picker */
+.app-header {
+  justify-content: space-between;
+}
+
+.employee-picker {
+  position: relative;
+}
+
+.employee-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.employee-trigger:hover {
+  background: var(--hover);
+}
+
+.employee-trigger > svg {
+  color: var(--subtle);
+}
+
+.employee-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 220px;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+.employee-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.employee-option:hover,
+.employee-option[aria-selected='true'] {
+  background: var(--hover);
+}
+
+.employee-option .employee-name {
+  flex: 1;
+}
+
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--booking-bg);
+  color: var(--booking-text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.employee-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Reservation details */
+.asset-static {
+  cursor: default;
+}
+
+.asset-static:hover {
+  background: none;
+}
+
+.confirm-text {
+  margin-bottom: 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #8f1c12;
+}
+
+.btn-danger-outline {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+.reservation-card {
+  cursor: pointer;
+}
+
+.status-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--hover);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.status-upcoming {
+  background: var(--booking-bg);
+  color: var(--booking-text);
+}
+
+.status-in-progress {
+  background: #e3f4ea;
+  color: var(--success);
 }

@@ -173,3 +173,20 @@ export function formatTimeRange(startMs: number, endMs: number): string {
 
   return `${start} – ${end}`
 }
+/** Formats a compact time range (e.g. "9–10:30 AM" or "11 AM–1 PM"). */
+export function formatShortTimeRange(startMs: number, endMs: number): string {
+  const start = formatClock(minutesToTime(minutesSinceMidnight(startMs)))
+  const end = formatClock(minutesToTime(minutesSinceMidnight(endMs)))
+  const [startTime, startSuffix] = start.split(' ')
+  const [, endSuffix] = end.split(' ')
+
+  return startSuffix === endSuffix ? `${startTime}–${end}` : `${start}–${end}`
+}
+
+/** Shortens a name to the first name and last initial (e.g. "Priya S."). */
+export function shortenName(name: string): string {
+  const [first, ...rest] = name.trim().split(/\s+/)
+  const last = rest[rest.length - 1]
+
+  return last ? `${first} ${last[0].toUpperCase()}.` : first
+}

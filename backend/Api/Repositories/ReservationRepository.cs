@@ -25,6 +25,22 @@ public class ReservationRepository : IReservationRepository
         }
     }
 
+    public Reservation? GetById(int id)
+    {
+        lock (_lock)
+        {
+            return _reservations.FirstOrDefault(reservation => reservation.Id == id);
+        }
+    }
+
+    public bool Remove(int id)
+    {
+        lock (_lock)
+        {
+            return _reservations.RemoveAll(reservation => reservation.Id == id) > 0;
+        }
+    }
+
     public IReadOnlyList<Reservation> GetByResourceId(int resourceId)
     {
         lock (_lock)
@@ -40,9 +56,9 @@ public class ReservationRepository : IReservationRepository
     {
         lock (_lock)
         {
-            // Check for overlapping reservations for the same resource.
+            // Check for overlapping reservations for the same asset.
             bool hasConflict = _reservations.Any(existing =>
-                existing.ResourceId == reservation.ResourceId &&
+                existing.AssetId == reservation.AssetId &&
                 existing.StartTime < reservation.EndTime &&
                 reservation.StartTime < existing.EndTime);
 

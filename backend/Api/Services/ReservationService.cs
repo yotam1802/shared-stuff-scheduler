@@ -6,6 +6,8 @@ namespace Backend.Services;
 
 public class ReservationService(
     IResourceRepository resourceRepository,
+    IAssetRepository assetRepository,
+    IEmployeeRepository employeeRepository,
     IReservationRepository reservationRepository)
 {
     public ReservationResult<IReadOnlyList<Reservation>> GetReservations(int? resourceId)
@@ -21,12 +23,13 @@ public class ReservationService(
 
     public ReservationResult<Reservation> CreateReservation(CreateReservationRequest request)
     {
-        if (request.ResourceId <= 0) {
-            return Invalid<Reservation>("Resource ID must be a positive number.");
+        if (request.AssetId <= 0) {
+            return Invalid<Reservation>("Asset ID must be a positive number.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.EmployeeName)) {
-            return Invalid<Reservation>("Employee name is required.");
+        var employee = employeeRepository.GetById(request.EmployeeId);
+        if (employee is null) {
+            return Invalid<Reservation>("A valid employee is required.");
         }
 
         if (request.StartTime is null || request.EndTime is null)
@@ -45,15 +48,18 @@ public class ReservationService(
             return Invalid<Reservation>("Start time cannot be in the past.");
         }
 
-        if (resourceRepository.GetById(request.ResourceId) is null) {
-            return new(ReservationStatus.ResourceNotFound, Error: "Resource not found.");
+        var asset = assetRepository.GetById(request.AssetId);
+        if (asset is null) {
+            return new(ReservationStatus.ResourceNotFound, Error: "Asset not found.");
         }
 
-        // The repository assigns the reservation ID.
+        // The repository assigns the reservation ID; the resource is derived from the asset.
         var reservation = new Reservation(
-            0, 
-            request.ResourceId,
-            request.EmployeeName.Trim(),
+            0,
+            asset.ResourceId,
+            asset.Id,
+            employee.Id,
+            employee.Name,
             start,
             end);
 
@@ -61,9 +67,37 @@ public class ReservationService(
         if (created is null)
             return new(
                 ReservationStatus.Conflict,
-                Error: "This resource is already reserved during the requested time.");
+                Error: "This asset is already reserved during the requested time.");
 
         return new(ReservationStatus.Success, created);
+    }
+
+    /// Cancels a reservation on behalf of the simulated (mock) current employee.
+    public ReservationResult<Reservation> CancelReservation(int reservationId, int? employeeId)
+    {
+        if (employeeId is null || employeeRepository.GetById(employeeId.Value) is null) {
+            return Invalid<Reservation>("A valid employee is required.");
+        }
+
+        var reservation = reservationRepository.GetById(reservationId);
+        if (reservation is null) {
+            return new(ReservationStatus.ResourceNotFound, Error: "Reservation not found.");
+        }
+
+        if (reservation.EmployeeId != employeeId) {
+            return new(ReservationStatus.Forbidden, Error: "You can only cancel your own reservations.");
+        }
+
+        // Only reservations that have not started can be cancelled.
+        if (reservation.StartTime <= DateTimeOffset.UtcNow) {
+            return new(ReservationStatus.NotCancellable, Error: "Only upcoming reservations can be cancelled.");
+        }
+
+        if (!reservationRepository.Remove(reservationId)) {
+            return new(ReservationStatus.ResourceNotFound, Error: "Reservation not found.");
+        }
+
+        return new(ReservationStatus.Success, reservation);
     }
 
     private static ReservationResult<T> Invalid<T>(string error) =>

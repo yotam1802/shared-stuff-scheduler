@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, bookingApi } from '../services/bookingApi'
 import type {
   CreateReservationRequest,
+  EmployeeId,
+  ReservationId,
   Reservation,
   Resource,
 } from '../types/booking'
@@ -64,6 +66,21 @@ export function useReservations(resources: Resource[]) {
     }
   }
 
+  async function cancelReservation(id: ReservationId, employeeId: EmployeeId) {
+    try {
+      await bookingApi.cancelReservation(id, employeeId)
+    } catch (error) {
+      // The reservation may already be gone; refresh so the calendar is accurate.
+      if (error instanceof ApiError && error.isNotFound) {
+        await fetchReservations()
+      }
+
+      throw error
+    }
+
+    await fetchReservations()
+  }
+
   // A null reservation list indicates that no successful fetch has occurred yet.
   const isLoading = reservations === null && error === null && resources.length > 0
   const isReady = reservations !== null && error === null
@@ -76,5 +93,6 @@ export function useReservations(resources: Resource[]) {
     isCreating,
     reload,
     createReservation,
+    cancelReservation,
   }
 }

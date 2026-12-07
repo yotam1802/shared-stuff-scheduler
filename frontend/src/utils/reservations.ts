@@ -1,10 +1,11 @@
 import type {
+  AssetId,
   BookingDraft,
   BookingSlot,
   DraftValidation,
   FieldErrors,
   Reservation,
-  ResourceId,
+  ReservationId,
 } from '../types/booking'
 import { DAY_END_MINUTES, DAY_START_MINUTES, SLOT_MINUTES } from './calendarTime'
 import {
@@ -26,24 +27,32 @@ export function overlaps(
   return startA < endB && endA > startB
 }
 
-/** Finds the first reservation for the resource that overlaps the given time range. */
+export type ReservationPhase = 'upcoming' | 'in-progress' | 'completed'
+
+/** Whether a reservation has not started, is under way, or is over. */
+export function reservationPhase(reservation: Reservation, now: number): ReservationPhase {
+  if (now < Date.parse(reservation.startTime)) return 'upcoming'
+  return now < Date.parse(reservation.endTime) ? 'in-progress' : 'completed'
+}
+
+/** Finds the first reservation for the asset that overlaps the given time range. */
 export function findConflict(
   reservations: Reservation[],
-  resourceId: ResourceId,
+  assetId: AssetId,
   startMs: number,
   endMs: number,
 ): Reservation | undefined {
   return reservations.find(
     (reservation) =>
-      reservation.resourceId === resourceId &&
+      reservation.assetId === assetId &&
       overlaps(startMs, endMs, Date.parse(reservation.startTime), Date.parse(reservation.endTime)),
   )
 }
 
-/** Returns reservations for the selected resource that overlap the displayed week. */
+/** Returns reservations for the visible assets that overlap the displayed week. */
 export function reservationsInWeek(
   reservations: Reservation[],
-  resourceId: ResourceId | null,
+  visibleAssetIds: AssetId[],
   weekStart: string,
   weekEndExclusive: string,
 ): Reservation[] {
@@ -52,7 +61,7 @@ export function reservationsInWeek(
 
   return reservations.filter(
     (reservation) =>
-      reservation.resourceId === resourceId &&
+      visibleAssetIds.includes(reservation.assetId) &&
       overlaps(
         weekStartMs,
         weekEndMs,
@@ -62,16 +71,26 @@ export function reservationsInWeek(
   )
 }
 
+/** Returns the first asset without a reservation overlapping the given time range. */
+export function firstAvailableAsset(
+  reservations: Reservation[],
+  assetIds: AssetId[],
+  startMs: number,
+  endMs: number,
+): AssetId | undefined {
+  return assetIds.find((assetId) => !findConflict(reservations, assetId, startMs, endMs))
+}
+
 /**
- * Suggests the first available booking slot for a resource.
+ * Suggests the first available booking slot across the given assets.
  * Returns empty times if no slot is available on the chosen day.
  */
 export function suggestSlot(
   reservations: Reservation[],
-  resourceId: ResourceId,
+  assetIds: AssetId[],
   days: string[],
   now: number,
-): BookingSlot {
+): BookingSlot & { assetId: AssetId } {
   // Prefer today if visible; otherwise, use the first displayed day.
   const today = todayDate(now)
   const date = days.includes(today) ? today : days[0]
@@ -88,32 +107,92 @@ export function suggestSlot(
     const startMs = dateTimeToMs(date, startTime)
     const endMs = dateTimeToMs(date, endTime)
 
-    // Return the first future slot without a conflicting reservation.
-    if (startMs >= now && !findConflict(reservations, resourceId, startMs, endMs)) {
-      return { date, startTime, endTime }
+    // Return the first future slot where some asset is free.
+    if (startMs >= now) {
+      const assetId = firstAvailableAsset(reservations, assetIds, startMs, endMs)
+      if (assetId !== undefined) return { assetId, date, startTime, endTime }
     }
   }
 
-  return { date, startTime: '', endTime: '' }
+  return { assetId: assetIds[0], date, startTime: '', endTime: '' }
+}
+
+export interface LaneLayout {
+  lane: number
+  lanes: number // Lanes in the overlap cluster
+  span: number // Lanes the card occupies, expanding into unused space to its right
+}
+
+/**
+ * Places overlapping reservations side by side.
+ * Reservations that overlap, directly or through a chain, share the same lane count,
+ * and each card widens into following lanes that no overlapping reservation uses.
+ */
+export function layoutOverlaps(reservations: Reservation[]): Map<ReservationId, LaneLayout> {
+  const sorted = reservations
+    .map((reservation) => ({
+      id: reservation.id,
+      start: Date.parse(reservation.startTime),
+      end: Date.parse(reservation.endTime),
+    }))
+    .sort((a, b) => a.start - b.start || a.end - b.end)
+
+  type Item = (typeof sorted)[number] & { lane: number }
+
+  const layout = new Map<ReservationId, LaneLayout>()
+  let cluster: Item[] = []
+  let laneEnds: number[] = []
+
+  const flush = () => {
+    const lanes = laneEnds.length
+
+    for (const item of cluster) {
+      // Expand rightwards until a lane holds a reservation overlapping this one.
+      let span = 1
+      while (
+        item.lane + span < lanes &&
+        !cluster.some(
+          (other) =>
+            other.lane === item.lane + span && overlaps(item.start, item.end, other.start, other.end),
+        )
+      ) {
+        span++
+      }
+
+      layout.set(item.id, { lane: item.lane, lanes, span })
+    }
+
+    cluster = []
+    laneEnds = []
+  }
+
+  for (const item of sorted) {
+    // A gap after every lane ends a cluster of overlapping reservations.
+    if (laneEnds.length > 0 && laneEnds.every((end) => end <= item.start)) flush()
+
+    let lane = laneEnds.findIndex((end) => end <= item.start)
+    if (lane === -1) lane = laneEnds.length
+
+    laneEnds[lane] = item.end
+    cluster.push({ ...item, lane })
+  }
+
+  flush()
+  return layout
 }
 
 /** Validates a booking draft and builds the API request if valid. */
 export function validateDraft(
   draft: BookingDraft,
   reservations: Reservation[],
-  validResourceIds: ResourceId[],
+  validAssetIds: AssetId[],
   now: number,
 ): DraftValidation {
   const fieldErrors: FieldErrors = {}
-  const employeeName = draft.employeeName.trim()
 
   // Validate required fields.
-  if (!validResourceIds.includes(draft.resourceId)) {
-    fieldErrors.resourceId = 'Choose a resource.'
-  }
-
-  if (!employeeName) {
-    fieldErrors.employeeName = 'Enter your name.'
+  if (!validAssetIds.includes(draft.assetId)) {
+    fieldErrors.assetId = 'Choose an asset.'
   }
 
   // Validate the booking date.
@@ -164,10 +243,10 @@ export function validateDraft(
     return { fieldErrors }
   }
 
-  // Check whether the resource is available.
+  // Check whether the asset is available.
   const conflict = findConflict(
     reservations,
-    draft.resourceId,
+    draft.assetId,
     startMs,
     endMs,
   )
@@ -180,8 +259,7 @@ export function validateDraft(
   return {
     fieldErrors,
     request: {
-      resourceId: draft.resourceId,
-      employeeName,
+      assetId: draft.assetId,
       startTime: new Date(startMs).toISOString(),
       endTime: new Date(endMs).toISOString(),
     },

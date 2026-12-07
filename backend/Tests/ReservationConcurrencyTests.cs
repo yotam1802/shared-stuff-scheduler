@@ -14,7 +14,7 @@ public class ReservationConcurrencyTests
     {
         _reservations = new ReservationRepository();
         _service = new ReservationService(
-            new ResourceRepository(), _reservations);
+            new ResourceRepository(), new AssetRepository(), new EmployeeRepository(), _reservations);
     }
 
     [Fact]
@@ -26,7 +26,7 @@ public class ReservationConcurrencyTests
 
         var requests = Enumerable.Range(0, 50)
             .Select(i => new CreateReservationRequest(
-                1, $"Employee {i}", start, end));
+                1, 1 + i % 12, start, end));
 
         // Act
         var results = await RunConcurrently(requests);
@@ -39,7 +39,7 @@ public class ReservationConcurrencyTests
             r.Status == ReservationStatus.Conflict));
 
         Assert.Single(_reservations.GetByResourceId(1),
-            r => r.StartTime < end && r.EndTime > start);
+            r => r.AssetId == 1 && r.StartTime < end && r.EndTime > start);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class ReservationConcurrencyTests
         var requests = Enumerable.Range(0, 5)
             .Select(i => new CreateReservationRequest(
                 1,
-                $"Employee {i}",
+                1 + i,
                 start.AddHours(i),
                 start.AddHours(i + 1)));
 
@@ -61,6 +61,37 @@ public class ReservationConcurrencyTests
         // Assert
         Assert.All(results, r =>
             Assert.Equal(ReservationStatus.Success, r.Status));
+    }
+
+    [Fact]
+    public async Task ConcurrentOverlappingRequests_OnDifferentAssets_AllSucceed()
+    {
+        // Arrange: assets 1-4 are all company vehicles booked for the same time.
+        var start = GetFutureStartTime();
+        var end = start.AddHours(1);
+
+        var requests = Enumerable.Range(1, 4)
+            .Select(assetId => new CreateReservationRequest(
+                assetId, assetId, start, end));
+
+        // Act
+        var results = await RunConcurrently(requests);
+
+        // Assert
+        Assert.All(results, r =>
+            Assert.Equal(ReservationStatus.Success, r.Status));
+
+        Assert.Equal(4, results.Select(r => r.Value!.AssetId).Distinct().Count());
+    }
+
+    [Fact]
+    public void UnknownAsset_ReturnsNotFound()
+    {
+        var start = GetFutureStartTime();
+        var result = _service.CreateReservation(
+            new CreateReservationRequest(999, 1, start, start.AddHours(1)));
+
+        Assert.Equal(ReservationStatus.ResourceNotFound, result.Status);
     }
 
     private async Task<ReservationResult<Reservation>[]> RunConcurrently(
